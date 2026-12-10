@@ -18,7 +18,7 @@ namespace MessagePack
 			{
 				if (defaultResolver == null)
 				{
-					defaultResolver = StandardResolver.Instance;
+					defaultResolver = Il2CppResolver.Instance;
 				}
 				return defaultResolver;
 			}
