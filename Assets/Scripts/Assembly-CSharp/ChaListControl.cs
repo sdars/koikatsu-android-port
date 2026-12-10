@@ -122,7 +122,7 @@ public class ChaListControl
 		{
 			return false;
 		}
-		ChaListData chaListData = MessagePackSerializer.Deserialize<ChaListData>(ta.bytes);
+		ChaListData chaListData = ChaListData.Deserialize(ta.bytes);
 		if (chaListData == null)
 		{
 			return false;

@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
 using UnityStandardAssets.ImageEffects;
 
 public static class StaticChineseCompat
@@ -935,8 +936,51 @@ public class StaticChineseCompatBehaviour : MonoBehaviour
                 ApplyMaterial(shared[j]);
             }
         }
+        ApplyCharacterGlobals();
+        EnsureCharacterRendererState(renderers);
         Debug.Log("[KKSMat] character materials applied renderers=" + renderers.Length
             + " seconds=" + (Time.realtimeSinceStartup - start).ToString("0.000"));
+    }
+
+    private static bool _characterGlobalsApplied;
+
+    private static void ApplyCharacterGlobals()
+    {
+        if (_characterGlobalsApplied)
+        {
+            return;
+        }
+        _characterGlobalsApplied = true;
+        Shader.SetGlobalFloat("_linewidthG", 0.55f);
+        Shader.SetGlobalColor("_LineColorG", new Color(0.34f, 0.22f, 0.16f, 1f));
+        Shader.SetGlobalColor("_ambientshadowG", new Color(0.019f, 0.027f, 0.039f, 0.25f));
+        Debug.Log("[KKSMat] character globals applied line=0.55 ambient=0.25");
+    }
+
+    private static void EnsureCharacterRendererState(Renderer[] renderers)
+    {
+        int skinned = 0;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            SkinnedMeshRenderer renderer = renderers[i] as SkinnedMeshRenderer;
+            if (renderer == null)
+            {
+                continue;
+            }
+            skinned++;
+            renderer.updateWhenOffscreen = true;
+            Bounds bounds = renderer.localBounds;
+            Vector3 extent = bounds.extents;
+            extent.x = Mathf.Max(extent.x, 4f);
+            extent.y = Mathf.Max(extent.y, 4f);
+            extent.z = Mathf.Max(extent.z, 4f);
+            bounds.extents = extent;
+            renderer.localBounds = bounds;
+        }
+        if (skinned > 0)
+        {
+            Debug.Log("[KKSMat] skinned renderers bounds/updateWhenOffscreen fixed=" + skinned);
+        }
     }
 
     public void ApplyMaterialExact(Material material)
@@ -1295,14 +1339,151 @@ public class StaticChineseCompatBehaviour : MonoBehaviour
         {
             return;
         }
+        MaterialPropertySnapshot snapshot = MaterialPropertySnapshot.Capture(material, current);
+        string[] keywords = material.shaderKeywords;
+        int renderQueue = material.renderQueue;
         int id = material.GetInstanceID();
         material.shader = target;
+        snapshot.Restore(material, target);
+        if (material.HasProperty("_ColorMaskOn"))
+        {
+            material.SetFloat("_ColorMaskOn", material.GetTexture("_ColorMask") != null ? 1f : 0f);
+        }
+        if (renderQueue >= 0)
+        {
+            material.renderQueue = renderQueue;
+        }
+        if (keywords != null)
+        {
+            for (int i = 0; i < keywords.Length; i++)
+            {
+                material.EnableKeyword(keywords[i]);
+            }
+        }
         _checkedMaterials.Add(id);
         if (_materialLogCount < 60)
         {
             _materialLogCount++;
             UnityEngine.Debug.Log("[KKSMat] " + material.name + " -> " + target.name
                 + " (original=" + originalShader + ")");
+        }
+    }
+
+    private sealed class MaterialPropertySnapshot
+    {
+        private struct Entry
+        {
+            public string name;
+            public ShaderPropertyType type;
+            public Color color;
+            public Vector4 vector;
+            public float number;
+            public Texture texture;
+            public Vector2 scale;
+            public Vector2 offset;
+        }
+
+        private readonly List<Entry> _entries = new List<Entry>();
+        private readonly List<string> _names = new List<string>();
+
+        public static MaterialPropertySnapshot Capture(Material material, Shader shader)
+        {
+            MaterialPropertySnapshot snapshot = new MaterialPropertySnapshot();
+            if (material == null || shader == null)
+            {
+                return snapshot;
+            }
+            int count = shader.GetPropertyCount();
+            for (int i = 0; i < count; i++)
+            {
+                string name = shader.GetPropertyName(i);
+                if (string.IsNullOrEmpty(name) || !material.HasProperty(name))
+                {
+                    continue;
+                }
+                ShaderPropertyType type = shader.GetPropertyType(i);
+                Entry entry = new Entry();
+                entry.name = name;
+                entry.type = type;
+                try
+                {
+                    switch (type)
+                    {
+                        case ShaderPropertyType.Color:
+                            entry.color = material.GetColor(name);
+                            break;
+                        case ShaderPropertyType.Vector:
+                            entry.vector = material.GetVector(name);
+                            break;
+                        case ShaderPropertyType.Float:
+                        case ShaderPropertyType.Range:
+                            entry.number = material.GetFloat(name);
+                            break;
+                        case ShaderPropertyType.Texture:
+                            entry.texture = material.GetTexture(name);
+                            entry.scale = material.GetTextureScale(name);
+                            entry.offset = material.GetTextureOffset(name);
+                            break;
+                    }
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                snapshot._entries.Add(entry);
+                snapshot._names.Add(name);
+            }
+            return snapshot;
+        }
+
+        public void Restore(Material material, Shader shader)
+        {
+            if (material == null || shader == null)
+            {
+                return;
+            }
+            int restored = 0;
+            int dropped = 0;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                Entry entry = _entries[i];
+                if (!material.HasProperty(entry.name))
+                {
+                    dropped++;
+                    continue;
+                }
+                try
+                {
+                    switch (entry.type)
+                    {
+                        case ShaderPropertyType.Color:
+                            material.SetColor(entry.name, entry.color);
+                            break;
+                        case ShaderPropertyType.Vector:
+                            material.SetVector(entry.name, entry.vector);
+                            break;
+                        case ShaderPropertyType.Float:
+                        case ShaderPropertyType.Range:
+                            material.SetFloat(entry.name, entry.number);
+                            break;
+                        case ShaderPropertyType.Texture:
+                            material.SetTexture(entry.name, entry.texture);
+                            material.SetTextureScale(entry.name, entry.scale);
+                            material.SetTextureOffset(entry.name, entry.offset);
+                            break;
+                    }
+                    restored++;
+                }
+                catch (Exception)
+                {
+                    dropped++;
+                }
+            }
+            if (dropped > 0 && _names.Count > 0)
+            {
+                Debug.LogWarning("[KKSMat] shader property contract dropped=" + dropped
+                    + " restored=" + restored + " shader=" + shader.name);
+            }
         }
     }
 
