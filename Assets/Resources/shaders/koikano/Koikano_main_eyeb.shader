@@ -44,6 +44,8 @@ Shader "Koikano/main_eyeb"
         _ReferenceAlphaMaskuv ("Reference AlphaMask UV", Float) = 0
         _ColorMaskUse ("ColorMaskUse", Float) = 1
         _ColorMaskOn ("ColorMaskOn", Float) = 1
+        _DetailMaskOn ("DetailMaskOn", Float) = 1
+        _HairGlossOn ("HairGlossOn", Float) = 1
         _oldhair ("Old Hair", Float) = 0
         _GlossinShadowonoff ("Gloss in Shadow", Float) = 0
         _ReverseColor01 ("Reverse Color", Float) = 0
@@ -137,6 +139,7 @@ Shader "Koikano/main_eyeb"
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
         Cull Off
+
         Pass
         {
             CGPROGRAM
