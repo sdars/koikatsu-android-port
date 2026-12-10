@@ -49,8 +49,13 @@ float _ShadowExtendAnother;
 float _DetailBLineG;
 float _DetailRLineR;
 float _notusetexspecular;
+float _nip;
+float _nipsize;
+float _tex1mask;
 float _ColorMaskUse;
 float _ColorMaskOn;
+float _DetailMaskOn;
+float _HairGlossOn;
 float _oldhair;
 float _BumpScale;
 
@@ -59,6 +64,7 @@ struct appdata_char
     float4 vertex : POSITION;
     float3 normal : NORMAL;
     float4 tangent : TANGENT;
+    float4 color : COLOR;
     float2 uv : TEXCOORD0;
     float2 uv1 : TEXCOORD1;
     float2 uv2 : TEXCOORD2;
@@ -74,6 +80,7 @@ struct v2f_char
     float2 uv3 : TEXCOORD3;
     float3 normalWS : TEXCOORD4;
     float3 posWS : TEXCOORD5;
+    float4 color : COLOR;
 };
 
 v2f_char CharVert(appdata_char v)
@@ -86,6 +93,7 @@ v2f_char CharVert(appdata_char v)
     o.uv3 = v.uv3;
     o.normalWS = UnityObjectToWorldNormal(v.normal);
     o.posWS = mul(unity_ObjectToWorld, v.vertex).xyz;
+    o.color = v.color;
     return o;
 }
 

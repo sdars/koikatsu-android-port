@@ -44,6 +44,8 @@ Shader "Koikano/main_clothes_item"
         _ReferenceAlphaMaskuv ("Reference AlphaMask UV", Float) = 0
         _ColorMaskUse ("ColorMaskUse", Float) = 1
         _ColorMaskOn ("ColorMaskOn", Float) = 1
+        _DetailMaskOn ("DetailMaskOn", Float) = 1
+        _HairGlossOn ("HairGlossOn", Float) = 1
         _oldhair ("Old Hair", Float) = 0
         _GlossinShadowonoff ("Gloss in Shadow", Float) = 0
         _ReverseColor01 ("Reverse Color", Float) = 0
@@ -137,6 +139,59 @@ Shader "Koikano/main_clothes_item"
         Blend Off
         ZWrite On
         Cull Off
+        Pass
+        {
+            Name "OUTLINE"
+            Cull Front
+            Blend Off
+            ZWrite On
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            sampler2D _AlphaMask;
+            float4 _AlphaMask_ST;
+            float _Cutoff;
+            float _alpha;
+            float _linewidthG;
+            float4 _LineColorG;
+
+            struct appdata_outline
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct v2f_outline
+            {
+                float4 pos : SV_POSITION;
+                float2 uv : TEXCOORD0;
+            };
+
+            v2f_outline vert(appdata_outline v)
+            {
+                v.vertex.xyz += normalize(v.normal) * (_linewidthG * 0.0026);
+                v2f_outline o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = v.uv;
+                return o;
+            }
+
+            fixed4 frag(v2f_outline i) : SV_Target
+            {
+                fixed4 main = tex2D(_MainTex, TRANSFORM_TEX(i.uv, _MainTex));
+                fixed mask = tex2D(_AlphaMask, TRANSFORM_TEX(i.uv, _AlphaMask)).r;
+                clip(main.a * mask * _alpha - _Cutoff);
+                return fixed4(_LineColorG.rgb, 1.0);
+            }
+            ENDCG
+        }
+
         Pass
         {
             CGPROGRAM

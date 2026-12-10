@@ -44,6 +44,8 @@ Shader "Koikano/main_skin"
         _ReferenceAlphaMaskuv ("Reference AlphaMask UV", Float) = 0
         _ColorMaskUse ("ColorMaskUse", Float) = 1
         _ColorMaskOn ("ColorMaskOn", Float) = 1
+        _DetailMaskOn ("DetailMaskOn", Float) = 1
+        _HairGlossOn ("HairGlossOn", Float) = 1
         _oldhair ("Old Hair", Float) = 0
         _GlossinShadowonoff ("Gloss in Shadow", Float) = 0
         _ReverseColor01 ("Reverse Color", Float) = 0
@@ -139,6 +141,59 @@ Shader "Koikano/main_skin"
         Cull Off
         Pass
         {
+            Name "OUTLINE"
+            Cull Front
+            Blend Off
+            ZWrite On
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
+            sampler2D _AlphaMask;
+            float4 _AlphaMask_ST;
+            float _Cutoff;
+            float _alpha;
+            float _linewidthG;
+            float4 _LineColorG;
+
+            struct appdata_outline
+            {
+                float4 vertex : POSITION;
+                float3 normal : NORMAL;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct v2f_outline
+            {
+                float4 pos : SV_POSITION;
+                float2 uv : TEXCOORD0;
+            };
+
+            v2f_outline vert(appdata_outline v)
+            {
+                v.vertex.xyz += normalize(v.normal) * (_linewidthG * 0.0026);
+                v2f_outline o;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = v.uv;
+                return o;
+            }
+
+            fixed4 frag(v2f_outline i) : SV_Target
+            {
+                fixed4 main = tex2D(_MainTex, TRANSFORM_TEX(i.uv, _MainTex));
+                fixed mask = tex2D(_AlphaMask, TRANSFORM_TEX(i.uv, _AlphaMask)).r;
+                clip(main.a * mask * _alpha - _Cutoff);
+                return fixed4(_LineColorG.rgb, 1.0);
+            }
+            ENDCG
+        }
+
+        Pass
+        {
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
@@ -152,18 +207,31 @@ Shader "Koikano/main_skin"
 
                 float2 uv = i.uv;
                 fixed4 main = tex2D(_MainTex, TRANSFORM_TEX(uv, _MainTex));
-                fixed3 col = main.rgb * _Color.rgb;
-                fixed4 over1 = tex2D(_overtex1, TRANSFORM_TEX(i.uv1, _overtex1)) * _overcolor1;
+                // Face and body _MainTex are the baked create_* render textures.
+                // Skin colour is already in the bake; multiplying _Color again
+                // double-tints the whole face.
+                fixed3 col = main.rgb;
+                float2 boobUV = i.uv1 - 0.5;
+                float uvLength = saturate(length(boobUV) * 16.6667 - 1.0);
+                float2 nippleScale = _nipsize * float2(-1.4, 0.7) + float2(2.0, -0.5);
+                float2 nippleUV = i.uv1 * nippleScale.x + nippleScale.y - i.uv1;
+                float2 nippleUV2 = uvLength * nippleUV + i.uv1;
+                float2 nippleMaskUV = i.uv1 * i.color.x;
+                nippleUV2 = nippleUV2 * i.color.x - nippleMaskUV;
+                float2 overtex1UV = _nip * nippleUV2 + nippleMaskUV;
+                fixed4 over1 = tex2D(_overtex1, TRANSFORM_TEX(overtex1UV, _overtex1)) * _overcolor1;
                 col = lerp(col, over1.rgb, saturate(over1.a));
-                fixed4 over2 = tex2D(_overtex2, TRANSFORM_TEX(i.uv2, _overtex2)) * _overcolor2;
+                float2 overtex2UV = i.uv2 * i.color.b;
+                fixed4 over2 = tex2D(_overtex2, TRANSFORM_TEX(overtex2UV, _overtex2)) * _overcolor2;
                 col = lerp(col, over2.rgb, saturate(over2.a));
                 fixed4 over3 = tex2D(_overtex3, TRANSFORM_TEX(i.uv3, _overtex3)) * _overcolor3;
                 col = lerp(col, over3.rgb, saturate(over3.a));
                 fixed4 d = tex2D(_DetailMask, TRANSFORM_TEX(uv, _DetailMask));
-                col *= lerp(0.84, 1.0, saturate(d.g));
+                if (_DetailMaskOn > 0.5)
+                    col *= lerp(0.90, 1.0, saturate(d.g));
                 fixed alpha = CharacterAlpha(uv, main.a);
                 clip(alpha - _Cutoff);
-                col *= lerp(_ShadowColor.rgb, fixed3(1,1,1), 0.62 + 0.38 * CharacterLight(i.normalWS));
+                col *= lerp(_ShadowColor.rgb, fixed3(1,1,1), 0.88 + 0.12 * CharacterLight(i.normalWS));
                 return fixed4(saturate(col), 1.0);
 
             }

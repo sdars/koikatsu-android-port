@@ -1349,6 +1349,14 @@ public class StaticChineseCompatBehaviour : MonoBehaviour
         {
             material.SetFloat("_ColorMaskOn", material.GetTexture("_ColorMask") != null ? 1f : 0f);
         }
+        if (material.HasProperty("_DetailMaskOn"))
+        {
+            material.SetFloat("_DetailMaskOn", material.GetTexture("_DetailMask") != null ? 1f : 0f);
+        }
+        if (material.HasProperty("_HairGlossOn"))
+        {
+            material.SetFloat("_HairGlossOn", material.GetTexture("_HairGloss") != null ? 1f : 0f);
+        }
         if (renderQueue >= 0)
         {
             material.renderQueue = renderQueue;
