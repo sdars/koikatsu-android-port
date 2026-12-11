@@ -97,3 +97,13 @@ GPU/显示后端，或使用真实 arm64 设备回读同一 APK 的帧。
 稳定完成 zygote/system_server/图形栈初始化，不能靠改 APK 解决。要完成真实画面
 验收，必须使用 ARM64 主机/云 ARM64 实例或真实 arm64 设备；继续在该 TCG 组合上
 调 APK 会把模拟器故障误判成移植缺陷。
+
+## Android 30 ARM64 镜像对照
+
+又安装并实测了 `system-images;android-30;default;arm64-v8a`，使用新 AVD、8GB data、
+`hw.screen=touch`（避免 ARM ranchu 没有 PCI 总线时的
+`virtio_input_multi_touch_pci` 失败）以及 `-gpu angle_indirect`。
+
+结果：Android 30 的 first-stage init 在约 5 秒时 `InitFatalReboot: signal 6`，
+随后 `reboot: Restarting system with command 'bootloader'`，系统在进入 zygote
+之前就中止。说明换镜像本身不能绕开当前 emulator/TCG/virtual-hardware 组合的启动故障。
