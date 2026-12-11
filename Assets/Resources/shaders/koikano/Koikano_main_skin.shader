@@ -186,7 +186,7 @@ Shader "Koikano/main_skin"
             {
                 fixed4 main = tex2D(_MainTex, TRANSFORM_TEX(i.uv, _MainTex));
                 fixed mask = tex2D(_AlphaMask, TRANSFORM_TEX(i.uv, _AlphaMask)).r;
-                clip(main.a * mask * _alpha - _Cutoff);
+                clip(mask * _alpha - _Cutoff);
                 return fixed4(_LineColorG.rgb, 1.0);
             }
             ENDCG
@@ -229,8 +229,14 @@ Shader "Koikano/main_skin"
                 fixed4 d = tex2D(_DetailMask, TRANSFORM_TEX(uv, _DetailMask));
                 if (_DetailMaskOn > 0.5)
                     col *= lerp(0.90, 1.0, saturate(d.g));
-                fixed alpha = CharacterAlpha(uv, main.a);
-                clip(alpha - _Cutoff);
+                // KKS skin AlphaClip uses _AlphaMask + _alpha_a/_alpha_b only;
+                // the baked face/body texture alpha is often zero and must not
+                // clip the whole head or body away.
+                fixed2 alphaMask = tex2D(_AlphaMask, TRANSFORM_TEX(uv, _AlphaMask)).xy;
+                fixed2 alphaVal = 1.0 - fixed2(_alpha_a, _alpha_b);
+                alphaVal = max(alphaVal, alphaMask);
+                fixed alpha = min(alphaVal.x, alphaVal.y);
+                clip(alpha - 0.5);
                 col *= lerp(_ShadowColor.rgb, fixed3(1,1,1), 0.88 + 0.12 * CharacterLight(i.normalWS));
                 return fixed4(saturate(col), 1.0);
 
