@@ -79,3 +79,21 @@ on post-fs-data
 
 因此“角色编辑界面对比”这一步还没有真实截图结论；下一步必须更换可出帧的
 GPU/显示后端，或使用真实 arm64 设备回读同一 APK 的帧。
+
+## 2026-12-11 追加结论：模拟器侧已尝试的后端
+
+为避免把“APK 问题”和“模拟器问题”混在一起，又做了以下对照：
+
+- `-gpu guest`：仍走 `Android Emulator OpenGL ES Translator`，日志继续出现
+  `glTexSubImage2D ... error 0x502`。
+- `-gpu angle_indirect`：能枚举 OpenGL ES 3.1，但 zygote 反复收到信号 9，系统起不来。
+- `-gpu host`：Vulkan 实例创建失败（`VK_ERROR_INCOMPATIBLE_DRIVER`），host GLES 也不可用。
+- `-gpu swiftshader_indirect`：仍是 `ColorBuffer` / `0x502`。
+- emulator 30.4.5：zygote 同样反复重启，且只到 GLES 2.0。
+- 新建 6GB/8GB 的空 AVD、`-cores 1`、`-cpu cortex-a53`、关闭 `GLDirectMem` 和
+  `GLAsyncSwap`：zygote 仍在启动阶段被杀。
+
+结论：当前 x86_64 编译服务器上的 Android 10 ARM64 镜像在 QEMU TCG 下本身不能
+稳定完成 zygote/system_server/图形栈初始化，不能靠改 APK 解决。要完成真实画面
+验收，必须使用 ARM64 主机/云 ARM64 实例或真实 arm64 设备；继续在该 TCG 组合上
+调 APK 会把模拟器故障误判成移植缺陷。
