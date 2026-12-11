@@ -237,6 +237,11 @@ OUTLINE_PASS = r'''        Pass
 '''
 
 
+OUTLINE_PASS_SKIN = OUTLINE_PASS.replace(
+    "clip(main.a * mask * _alpha - _Cutoff);",
+    "clip(mask * _alpha - _Cutoff);")
+
+
 CLOTHES_BODY = r'''
                 float2 uv = i.uv;
                 fixed4 main = tex2D(_MainTex, TRANSFORM_TEX(uv, _MainTex));
@@ -316,8 +321,14 @@ SKIN_BODY = r'''
                 fixed4 d = tex2D(_DetailMask, TRANSFORM_TEX(uv, _DetailMask));
                 if (_DetailMaskOn > 0.5)
                     col *= lerp(0.90, 1.0, saturate(d.g));
-                fixed alpha = CharacterAlpha(uv, main.a);
-                clip(alpha - _Cutoff);
+                // KKS skin AlphaClip uses _AlphaMask + _alpha_a/_alpha_b only;
+                // the baked face/body texture alpha is often zero and must not
+                // clip the whole head or body away.
+                fixed2 alphaMask = tex2D(_AlphaMask, TRANSFORM_TEX(uv, _AlphaMask)).xy;
+                fixed2 alphaVal = 1.0 - fixed2(_alpha_a, _alpha_b);
+                alphaVal = max(alphaVal, alphaMask);
+                fixed alpha = min(alphaVal.x, alphaVal.y);
+                clip(alpha - 0.5);
                 col *= lerp(_ShadowColor.rgb, fixed3(1,1,1), 0.88 + 0.12 * CharacterLight(i.normalWS));
                 return fixed4(saturate(col), 1.0);
 '''
@@ -366,10 +377,11 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, filename, queue, rendertype, blend, zwrite, body, outline in SHADERS:
         path = OUT / (filename + ".shader")
+        outline_source = OUTLINE_PASS_SKIN if name == "Koikano/main_skin" else OUTLINE_PASS
         path.write_text(TEMPLATE.substitute(
             name=name, props=PROPS, queue=queue, rendertype=rendertype,
             blend=blend, zwrite=zwrite, body=body,
-            outline=OUTLINE_PASS if outline else ""), encoding="utf-8")
+            outline=outline_source if outline else ""), encoding="utf-8")
         print(path)
 
 
