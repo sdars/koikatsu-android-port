@@ -287,3 +287,77 @@ The AVD skin is portrait (window 411x731) while the guest display is landscape
 (`mCurrentOrientation=1`, 1920x1080).  Window captures are therefore rotated;
 rotate them with `convert shot.png -rotate -90 shot_upright.png`.  Use
 `-skin 1280x720` for a landscape window and cheaper rendering.
+
+## Navigation into the character editor
+
+With `-skin 1280x720` the guest display is 1280x720 (orientation=0) and the
+window is 488x275.  Guest coordinates are window coordinates x2.623.
+
+```text
+title        角色编辑      (640, 527)
+submenu      女性角色      (640, 488)
+```
+
+Use `input swipe X Y X Y 300` rather than `input tap`: at ~3 fps a 50 ms tap can
+fall between frames and is dropped.
+
+Observed sequence:
+
+```text
+[KKSDBG] Scene.LoadStart fade end
+[KKSDBG] Scene.LoadStart data.Load CustomScene
+[KKSDBG] active=Title frames=900/1200   (title keeps rendering while loading)
+```
+
+The screen then fades to black while the CustomScene bundles load.  After 15+
+minutes the engine thread is still inside libunity (0x5d9d74 called from
+0x4f2448/0x4f3264/0x5bca8c/0x6ac884, caller in libil2cpp), RSS keeps growing
+(506 MB -> 546 MB) and the title frame counter stops, so the load is running but
+extremely slow under one-vCPU TCG.  Units of the editor (custom/*.unity3d,
+map/materials) are the next thing to profile; the missing map/ bundles and the
+bundle shader variants are expected to surface here.
+
+The load did not complete because the guest abdata had no `co_*` character
+bundles at all (only `ao_*` accessories and `mt_*` materials).  logcat showed:
+
+```text
+Unable to open archive file: .../abdata/chara/co_shoes_00.unity3d
+Unable to open archive file: .../abdata/chara/co_top_00.unity3d
+Unable to open archive file: .../abdata/chara/mm_base.unity3d
+```
+
+## Full default outfit injected directly into the userdata image
+
+Copying 4.3 GB through the serial/slirp path was far too slow (one 64 MiB chunk
+stalled for minutes), so the bundles were written straight into the qcow2
+overlay with the guest stopped:
+
+```bash
+qemu-nbd -c /dev/nbd0 /root/.android/avd/kks_arm64.avd/userdata-qemu.img.qcow2
+mount /dev/nbd0 /mnt/udata
+cp /root/bundles/*.unity3d \
+  /mnt/udata/media/0/Android/data/com.illusion.koikatsusunshine/files/abdata/chara/
+chown 1023:30116 /mnt/udata/media/0/.../chara/*.unity3d   # media_rw:sdcard_rw
+chmod 0755 /mnt/udata/media/0/.../chara/*.unity3d
+sync; umount /mnt/udata; qemu-nbd -d /dev/nbd0
+```
+
+Injected set: `co_top_00` (2.0 GB), `co_bot_00` (869 MB), `co_shoes_00`
+(486 MB), `co_bra_00` (429 MB), `co_shorts_00` (255 MB), `co_socks_00`
+(218 MB), `co_gloves_00` (186 MB), `co_panst_00` (145 MB), `mm_base` (14 MB).
+The guest sees them as `u0_a116 sdcard_rw`, mode 0771.
+
+After the injection the editor load keeps growing (RSS 618 MB -> 704 MB ->
+724 MB) instead of failing on the first missing bundle, but it is still far
+from finished after 20 minutes at ~3 fps.  The remaining abdata (the rest of
+`chara/`, `map/materials` 3.5 GB) is not on the guest yet; the editor will ask
+for more bundles as the user browses parts.
+
+### Text renders as magenta
+
+The network handle-name dialog (`开始新游戏`) shows magenta boxes instead of
+text.  The bundle material `JKG-M_3_Warning_Outline_Y` is a UI material whose
+shader has no Android variant; Unity logs `Desired shader compiler platform 9
+is not available in shader blob` and uses the error shader.  The port's
+KKSMat repair pass runs at startup and does not cover materials instantiated
+later from abdata, which is why the dialog is still magenta.

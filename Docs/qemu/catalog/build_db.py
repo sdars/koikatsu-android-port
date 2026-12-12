@@ -190,6 +190,15 @@ ISSUES = [
         "open",
         "docs/experiment_log_2026-12-12.md",
     ),
+    (
+        "data-partition-size",
+        "Guest cannot hold the Android abdata (8 GiB data partition)",
+        "The character editor requests chara/co_top_00.unity3d (2.0 GB), co_bot_00 (869 MB), co_shoes_00 (486 MB) and mm_base; the guest only had 2.2 GB free and no co_* bundles at all.",
+        "The AVD ships an 8 GiB data partition. config.ini disk.dataPartition.size only affects new images and the emulator boots a qcow2 overlay whose superblock shadows the backing file.",
+        "Grow the backing file (qemu-img resize + e2fsck + resize2fs), resize the qcow2 overlay, then resize the filesystem through qemu-nbd. Verify blockdev --getsize64 /dev/block/vdc = 25769803776 and df /data ~23G. Procedure in docs/storage_resize.md.",
+        "fixed",
+        "docs/storage_resize.md",
+    ),
 ]
 
 
